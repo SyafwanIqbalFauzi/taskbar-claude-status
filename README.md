@@ -1,8 +1,11 @@
 # Claude Gateway Status Tray
 
-Aplikasi kecil untuk Windows yang menampilkan ikon di system tray, menunjukkan
-Claude Code sedang memakai akun **Kantor** (kuning, "K") atau **Personal**
-(hijau, "P"). Klik kanan ikonnya untuk berpindah di antara keduanya.
+Aplikasi kecil untuk Windows dan macOS yang menampilkan ikon di system tray
+(Windows) atau menu bar (macOS), menunjukkan Claude Code sedang memakai akun
+**Kantor** ("K") atau **Personal** ("P"). Di Windows ikonnya berwarna (kuning dan
+hijau, klik kanan untuk berpindah); di macOS hanya huruf yang mengikuti warna menu
+bar sistem (klik untuk berpindah). Petunjuk Windows ada di bawah, petunjuk macOS di
+bagian [macOS](#macos).
 
 > **Catatan:** Ini proyek pribadi yang dibuat untuk kebutuhan saya sendiri.
 > Dibagikan apa adanya, tanpa dukungan atau jaminan. Silakan dipakai atau
@@ -26,6 +29,34 @@ claude-switch-personal
    `. "D:\path\ke\taskbar-claude-status\profile-functions.ps1"`
 3. Jalankan `build.ps1` untuk membuat `.exe`.
 4. Jalankan `install-startup-shortcut.ps1` agar ikon otomatis muncul saat login.
+
+## macOS
+
+Versi macOS ada di folder `mac/`: satu file Swift (`main.swift`) tanpa dependensi.
+Perlu Xcode Command Line Tools (`xcode-select --install`) dan macOS 13 ke atas.
+
+```bash
+./mac/build.sh
+```
+
+Skrip itu akan:
+
+- membangun dan memasang `~/Applications/ClaudeGatewayTray.app` (ikon di menu bar,
+  tanpa ikon Dock);
+- membuat perintah terminal `~/.local/bin/claude-switch-kantor` dan
+  `claude-switch-personal` (pastikan `~/.local/bin` ada di `PATH`);
+- membuat `~/.claude/env-profiles.json` dari template jika belum ada (izin 0600).
+  Isi `ANTHROPIC_AUTH_TOKEN` profil `kantor` dulu. Selama masih placeholder, switch
+  ke Kantor ditolak dan `settings.json` tidak disentuh.
+
+Lalu buka aplikasinya (`open ~/Applications/ClaudeGatewayTray.app`) dan klik
+ikon **K** / **P** di menu bar untuk berpindah. Menu juga punya pintasan ke
+`env-profiles.json` dan log, serta **Buka saat login** agar ikon otomatis muncul
+setelah restart (tidak aktif secara default).
+
+Perilaku sama dengan versi Windows (lihat bagian Perilaku). Bedanya, sinkron Hermes
+belum tersedia di macOS, dan `settings.json` dibuat otomatis jika belum ada. Mulai
+ulang Claude Code setelah berpindah profil.
 
 ## Sinkron ke Hermes Agent (opsional, eksperimental)
 
