@@ -58,6 +58,18 @@ Perilaku sama dengan versi Windows (lihat bagian Perilaku). Bedanya, sinkron Her
 belum tersedia di macOS, dan `settings.json` dibuat otomatis jika belum ada. Mulai
 ulang Claude Code setelah berpindah profil.
 
+### Claude Desktop (macOS)
+
+Klik **Kantor** / **Personal** di menu bar juga memindahkan aplikasi Claude Desktop,
+asalkan gateway sudah pernah dipasang sekali lewat **Developer → Configure
+Third-Party Inference**. Tray meminta konfirmasi, menutup Claude, mengubah
+`deploymentMode` (`3p` / `1p`) di
+`~/Library/Application Support/Claude-3p/claude_desktop_config.json` (backup `.bak`),
+lalu membukanya lagi. Perintah terminal `claude-switch-*` tidak menyentuh desktop.
+
+Cara ini tidak resmi dan bisa berhenti bekerja setelah Claude Desktop update. Kalau
+itu terjadi, pilih mode di layar masuk Claude.
+
 ## Sinkron ke Hermes Agent (opsional, eksperimental)
 
 Secara default switcher hanya mengubah `~/.claude/settings.json` (dibaca Claude

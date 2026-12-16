@@ -134,6 +134,41 @@ func setActiveProfile(_ profile: String) throws {
     writeLog("Claude Code dialihkan ke profil '\(profile)'")
 }
 
+// MARK: - Claude Desktop
+
+// Mode aplikasi desktop disimpan di key `deploymentMode` ("3p" = gateway, "1p" = akun Claude).
+// Cara ini tidak didokumentasikan untuk file lokal, jadi bisa berubah saat Claude Desktop update.
+// Gateway-nya harus sudah dipasang sekali lewat Developer > Configure Third-Party Inference.
+let desktopBundleID = "com.anthropic.claudefordesktop"
+let desktopDir = homeURL.appendingPathComponent("Library/Application Support/Claude-3p")
+let desktopConfigURL = desktopDir.appendingPathComponent("claude_desktop_config.json")
+let desktopMetaURL = desktopDir.appendingPathComponent("configLibrary/_meta.json")
+
+func desktopIsSetUp() -> Bool {
+    let meta = try? readJSONObject(desktopMetaURL, "_meta.json", allowMissing: false)
+    return meta?["appliedId"] is String && FileManager.default.fileExists(atPath: desktopConfigURL.path)
+}
+
+func desktopMode() -> String? {
+    let config = try? readJSONObject(desktopConfigURL, "claude_desktop_config.json", allowMissing: false)
+    return config?["deploymentMode"] as? String
+}
+
+/// Hanya mengganti nilai deploymentMode; isi file lainnya tidak disentuh.
+/// Panggil hanya saat Claude Desktop tertutup, supaya tidak ditimpa aplikasi.
+func setDesktopMode(_ profile: String) throws {
+    let mode = profile == "kantor" ? "3p" : "1p"
+    let text = try String(contentsOf: desktopConfigURL, encoding: .utf8)
+    let regex = try NSRegularExpression(pattern: "(\"deploymentMode\"\\s*:\\s*\")(1p|3p)(\")")
+    let all = NSRange(text.startIndex..., in: text)
+    guard regex.numberOfMatches(in: text, range: all) == 1 else {
+        throw SwitchError("deploymentMode tidak dikenali di \(desktopConfigURL.path). File tidak diubah.")
+    }
+    let out = regex.stringByReplacingMatches(in: text, range: all, withTemplate: "$1\(mode)$3")
+    try atomicWrite(desktopConfigURL, Data(out.utf8))
+    writeLog("Claude Desktop dialihkan ke mode \(mode)")
+}
+
 // MARK: - Menu bar
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -201,19 +236,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loginItem.state = (SMAppService.mainApp.status == .enabled) ? .on : .off
     }
 
+    var switching = false
+
+    func showError(_ profile: String, _ message: String) {
+        writeLog("GAGAL switch ke '\(profile)': \(message)")
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Gagal pindah profil"
+        alert.informativeText = message
+        alert.runModal()
+    }
+
     func switchTo(_ profile: String) {
+        if switching { return }
+        let target = profile == "kantor" ? "3p" : "1p"
+        let changeDesktop = desktopIsSetUp() && desktopMode() != target
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: desktopBundleID)
+
+        if changeDesktop && !running.isEmpty {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Restart Claude Desktop?"
+            alert.informativeText = "Claude Desktop akan ditutup lalu dibuka lagi. Sesi yang sedang berjalan akan terhenti."
+            alert.addButton(withTitle: "Restart")
+            alert.addButton(withTitle: "Batal")
+            if alert.runModal() != .alertFirstButtonReturn { return }
+        }
+
         do {
             try setActiveProfile(profile)
         } catch {
-            writeLog("GAGAL switch ke '\(profile)': \(error.localizedDescription)")
-            NSApp.activate(ignoringOtherApps: true)
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            alert.messageText = "Gagal pindah profil"
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
+            showError(profile, error.localizedDescription)
+            return
         }
         refresh()
+        guard changeDesktop else { return }
+
+        switching = true
+        running.forEach { $0.terminate() }
+        finishDesktopSwitch(profile, running, deadline: Date().addingTimeInterval(30))
+    }
+
+    /// Menunggu Claude Desktop benar-benar tertutup tanpa membekukan menu bar.
+    func finishDesktopSwitch(_ profile: String, _ apps: [NSRunningApplication], deadline: Date) {
+        if apps.contains(where: { !$0.isTerminated }) {
+            if Date() > deadline {
+                switching = false
+                showError(profile, "Claude Desktop belum tertutup, jadi modenya tidak diubah. Profil Terminal sudah pindah.")
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.finishDesktopSwitch(profile, apps, deadline: deadline)
+            }
+            return
+        }
+        var failure: String?
+        do { try setDesktopMode(profile) } catch { failure = error.localizedDescription }
+        if !apps.isEmpty, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: desktopBundleID) {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
+        switching = false
+        if let failure = failure { showError(profile, failure) }
     }
 
     @objc func pickKantor() { switchTo("kantor") }
